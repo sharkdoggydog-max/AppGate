@@ -80,7 +80,13 @@ namespace AppGateServiceEdition {
   }
   void Tick(){
    if(closing)return;
-   if(ParentPid!=0&&DateTime.UtcNow>=nextParentCheck){nextParentCheck=DateTime.UtcNow.AddSeconds(1);try{using(var parent=Process.GetProcessById(ParentPid))if(parent.HasExited){ExitThread();return;}}catch(ArgumentException){ExitThread();return;}}
+   if(ParentPid!=0&&DateTime.UtcNow>=nextParentCheck){
+    nextParentCheck=DateTime.UtcNow.AddSeconds(1);
+    if(Client.PipeName=="AppGateService.v2"){
+     try{if(!Native.IsServicePid(ParentPid)){ExitThread();return;}}
+     catch(Win32Exception){ /* Retain known rules during transient SCM errors. */ }
+    }else try{using(var parent=Process.GetProcessById(ParentPid))if(parent.HasExited){ExitThread();return;}}catch(ArgumentException){ExitThread();return;}
+   }
    if(!polling&&DateTime.UtcNow>=nextPoll){
     polling=true;nextPoll=DateTime.UtcNow.AddMilliseconds(300);
     int revision=authRevision;

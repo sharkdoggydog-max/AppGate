@@ -149,11 +149,32 @@ namespace AppGateServiceEdition {
   public static int LastServerPid;
   public static Reply Send(Request q){using(var p=new NamedPipeClientStream(".",PipeName,PipeDirection.InOut,PipeOptions.None,TokenImpersonationLevel.Impersonation)){
    p.Connect(2500);uint server;if(!Native.GetNamedPipeServerProcessId(p.SafePipeHandle.DangerousGetHandle(),out server))throw new IOException("Служба не подтверждена");LastServerPid=(int)server;
-   if(PipeName=="AppGateService.v2"){using(var proc=Process.GetProcessById((int)server)){if(!string.Equals(Native.ProcessPath(proc.Id),Intercept.GatePath,StringComparison.OrdinalIgnoreCase)||proc.SessionId!=0)throw new IOException("Недоверенный сервер AppGate");}}
+   if(PipeName=="AppGateService.v2"&&!Native.IsServicePid((int)server))throw new IOException("Недоверенный сервер AppGate");
    using(var timer=new System.Threading.Timer(o=>{try{p.Dispose();}catch{}},null,8000,Timeout.Infinite)){Codec.Write(p,q);return Codec.Read<Reply>(p);}
   }}
  }
  static class Native {
+  [StructLayout(LayoutKind.Sequential)]
+  struct ServiceStatus {public uint Type,State,Controls,ExitCode,SpecificExit,Checkpoint,WaitHint,Pid,Flags;}
+  [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr OpenSCManager(string machine,string database,uint access);
+  [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr OpenService(IntPtr manager,string name,uint access);
+  [DllImport("advapi32.dll",SetLastError=true)] static extern bool QueryServiceStatusEx(IntPtr service,int level,out ServiceStatus status,int size,out int needed);
+  [DllImport("advapi32.dll")] static extern bool CloseServiceHandle(IntPtr handle);
+  // Verify the local pipe peer against the registered service without opening a SYSTEM process.
+  public static bool IsServicePid(int pid){
+   if(pid<=0)return false;
+   IntPtr manager=OpenSCManager(null,null,1); // SC_MANAGER_CONNECT
+   if(manager==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+   try{
+    IntPtr service=OpenService(manager,Setup.ServiceName,4); // SERVICE_QUERY_STATUS
+    if(service==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+    try{
+     ServiceStatus status;int needed;
+     if(!QueryServiceStatusEx(service,0,out status,Marshal.SizeOf(typeof(ServiceStatus)),out needed))throw new System.ComponentModel.Win32Exception();
+     return (status.Type&0x10)!=0&&status.State!=1&&status.Pid==(uint)pid;
+    }finally{CloseServiceHandle(service);}
+   }finally{CloseServiceHandle(manager);}
+  }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern int GetPackagesByPackageFamily(string family,ref uint count,IntPtr names,ref uint chars,IntPtr buffer);
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern int GetPackagePathByFullName(string name,ref uint chars,StringBuilder path);

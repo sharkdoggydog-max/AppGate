@@ -134,7 +134,9 @@ namespace AppGateServiceEdition {
     if((args.Length==2||args.Length==3)&&args[0]=="--watch"){
      Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
      if(args.Length==3){if(!args[2].StartsWith("AppGateTest.")||args[2].IndexOfAny(Path.GetInvalidFileNameChars())>=0)return 4;Client.PipeName=args[2];Intercept.GatePath=Application.ExecutablePath;}
-     int parent=int.Parse(args[1]);using(var service=Process.GetProcessById(parent)){if(service.SessionId!=0||!string.Equals(Native.ProcessPath(parent),Intercept.GatePath,StringComparison.OrdinalIgnoreCase))return 4;}
+     int parent=int.Parse(args[1]);
+     if(args.Length==2){if(!Native.IsServicePid(parent))return 4;}
+     else using(var service=Process.GetProcessById(parent)){if(service.SessionId!=0||!string.Equals(Native.ProcessPath(parent),Intercept.GatePath,StringComparison.OrdinalIgnoreCase))return 4;}
      if(args.Length==3)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"guard-access-"+Client.PipeName+".txt"),"Admin="+Setup.Admin+";Terminate="+SessionApi.CanTerminate(Process.GetCurrentProcess().Id));
      using(var guard=new WindowGuard{ParentPid=parent})Application.Run(guard);return 0;
     }
@@ -142,7 +144,11 @@ namespace AppGateServiceEdition {
      string report="";try{string exe=Native.CodexPath();report+="Package resolution: OK\r\n";try{var reply=Client.Send(new Request{Command="list"});report+="Service connection: "+reply.Ok+"\r\n";foreach(var r in reply.Rules)report+=r.Exe+" Enabled="+r.Enabled+"\r\n";}catch(Exception error){report+="Service: "+error.GetType().Name+" "+error.Message+"\r\n";}report+=Native.DiagnoseLaunch(exe);}catch(Exception error){report+=error.GetType().Name+" "+error.Message;}File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"launch-diagnosis.txt"),report);return 0;
     }
     if(args.Length>0&&args[0]=="--status"){
+     try{
+     if(Native.IsServicePid(Process.GetCurrentProcess().Id))throw new IOException("Unexpected service identity");
      var result=Client.Send(new Request{Command="list"});File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"status.txt"),"Service PID="+Client.LastServerPid+" WindowMode="+result.WindowMode+" GuardReady="+result.GuardReady+"\r\n"+string.Join("\r\n",result.Rules.Select(r=>r.Exe+" Enabled="+r.Enabled)));return 0;
+    }
+     catch(Exception issue){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"status.txt"),issue.ToString());return 1;}
     }
     if(args.Length==2&&args[0]=="--window-inventory"){
      int count=0,visible=0;WindowApi.EnumWindows((w,p)=>{uint pid;WindowApi.GetWindowThreadProcessId(w,out pid);try{using(var process=Process.GetProcessById((int)pid))if(string.Equals(process.ProcessName+".exe",args[1],StringComparison.OrdinalIgnoreCase)){count++;if(WindowApi.IsWindowVisible(w))visible++;}}catch{}return true;},IntPtr.Zero);File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"window-inventory.txt"),args[1]+": top-level windows="+count+"; visible="+visible);return 0;
