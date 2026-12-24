@@ -1,5 +1,9 @@
 # AppGate 3
 
+**[Скачать AppGate.exe для Windows x64](https://github.com/sharkdoggydog-max/AppGate/releases/latest/download/AppGate.exe)** · [Описание выпуска и SHA-256](https://github.com/sharkdoggydog-max/AppGate/releases/latest)
+
+Для первой установки запустите скачанный файл, подтвердите запрос UAC и задайте пароль. Сборка не требуется. Файл без цифровой подписи, поэтому Windows может показать предупреждение.
+
 Бесплатная открытая программа для блокировки доступа к окнам приложений паролем на Windows. Собственная реализация.
 
 ## Возможности текущей версии
